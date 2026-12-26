@@ -31,6 +31,10 @@ Authorization: Bearer <key>
 - **`messages`**：数组。取**最后一个 `role=user`** 的消息作为待校对文本；没有则 400。
 - **`stream`**：`true` 时 SSE（`text/event-stream`，`data:` JSON chunk + `data: [DONE]`）。
 
+## 响应中的 `client_update`
+
+仅当 `User-Agent` 是官方脚本 `jiaodui.sh/<版本>` 或 `jiaodui.ps1/<版本>` 且版本落后时，非流式响应额外带 `"client_update": {"latest": "x.y.z"}`。其他客户端的响应不含该字段；自行调用 API 时无需处理。
+
 ## 限制
 
 | 项目 | 值 | 超限表现 |

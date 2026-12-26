@@ -5,6 +5,7 @@ description: >
   找错别字、检查标点，或写作、审稿、发布流程中需要中文检查时。不用于翻译、润色、
   事实核查或代码检查。
 metadata:
+  version: "1.1.0"
   openclaw:
     homepage: https://jd.glowjames.top
     requires:
@@ -16,7 +17,7 @@ metadata:
     envVars:
       - name: JIAODUI_API_KEY
         required: false
-        description: 校对 API Key，免费注册获取。CLI 也可从 Skill 根目录 .env 读取；使用已配置好的远端 MCP 时无需设置。
+        description: 校对 API Key，免费注册获取。CLI 也可从 ~/.config/jiaodui/.env 读取（兼容旧版写在 Skill 根目录的 .env）；使用已配置好的远端 MCP 时无需设置。
       - name: JIAODUI_API_URL
         required: false
         description: 仅本地 MCP 使用，覆盖默认 API 端点。
@@ -52,6 +53,8 @@ Skill 免费开源（MIT）：https://github.com/beautare/jiaodui-skill 。校�
 3. 确认响应有效后，展示原文片段与建议。原因仅在工具提供或可明确判断时补充；自行提出的疑点与 API 建议区分，不能冒充工具结果。
 4. 默认展示建议。用户已要求修改文件或提供修订稿时，按范围执行，无需再次询问；保留其他内容。精确回写前读取 API 参考的“结果怎么用”，核对定位，从后往前替换，不做全局字符串替换。
 5. 无建议时报告“本次检查未发现疑似错误”，不保证全文没有错误。部分块失败时说明未完成范围，不将局部成功当作全文完成。
+
+**新版本提示**：CLI 可能在 stderr 输出一行“有新版本”。这不是错误，不影响本次结果：先完整交付校对结果，之后最多提一次有新版本可用（同一对话不重复提）。用户同意后才按 https://jd.glowjames.top/install.md 更新，不自行更新。
 
 示例请求：“帮我校对这篇文章，列出疑似错误与修改建议，先不要修改原文。”
 

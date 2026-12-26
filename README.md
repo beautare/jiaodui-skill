@@ -65,7 +65,7 @@ $env:JIAODUI_API_KEY = "你的 Key"
 
 检查安装：`npx -y jiaodui-mcp --version`；MCP 客户端启动时会自动拉起 stdio 服务。
 
-本地 MCP 仍会将校对文本发送至远端 API，不是离线引擎；不内置 Key，只读取环境变量，不自动读取 Skill 的 `.env`。
+本地 MCP 仍会将校对文本发送至远端 API，不是离线引擎；不内置 Key，只读取环境变量，不读取任何 `.env` 文件。
 
 ### D. 从源码编译（开发者可选）
 
@@ -83,19 +83,25 @@ $env:JIAODUI_API_KEY = "你的 Key"
 | `scripts/jiaodui.ps1` | Windows PowerShell CLI |
 | `scripts/jiaodui.cmd` | Windows cmd 包装入口 |
 | `scripts/beautare_client.py` | 调试脚本：打印 OpenAI 风格原始响应 |
-| `scripts/setup_env.py` | 写 key 到本目录 `.env`（不改你的 shell 配置） |
+| `scripts/setup_env.py` | 写 key 到 `~/.config/jiaodui/.env`（不改你的 shell 配置） |
 | `mcp-server/` | 本地 MCP 自包含源码（`go build` 即得） |
 | `references/setup.md` | 首次配置、MCP 接入与连接验证 |
 | `references/cli.md` | CLI 参数与使用示例 |
 | `references/api.md` | OpenAI 兼容接口参数 / 限制 / 错误码 |
+| `CHANGELOG.md` | 各版本变化 |
 
 ## Key 与限制
 
-- CLI 的 Key 读取顺序：`--key` 参数 → `$JIAODUI_API_KEY` 环境变量 → 本仓库根目录 `.env`
+- CLI 的 Key 读取顺序：`--key` 参数 → `$JIAODUI_API_KEY` 环境变量 → `~/.config/jiaodui/.env` → 脚本目录向上查找 `.env`（兼容旧用法）
+- Key 建议放在 `~/.config/jiaodui/.env`（Windows 为用户主目录下同样的相对路径）：重装 Skill 会删掉 Skill 目录里的 `.env`
 - 单次输入 ≤ 40,000 字；HTTP body ≤ 1MB
 - 限流：每 Key 每 2 秒 1 次（30 次/分钟，突发上限 4），超限返回 429（响应带 `Retry-After: 2`）
 - 每账户 1 个有效 Key，更换时先在个人中心吊销旧的再创建新的
 - Key 丢失/泄漏：去[个人中心](https://jd.glowjames.top/portal)吊销重建
+
+## 更新
+
+CLI 发现新版本时会在校对结果之后向 stderr 提示一行，不会自行更新。更新前先把 Key 移出 Skill 目录，步骤见 <https://jd.glowjames.top/install.md>。
 
 ## License
 

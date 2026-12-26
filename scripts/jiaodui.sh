@@ -10,12 +10,13 @@
 #   jiaodui.sh -f draft.md --json
 #   jiaodui.sh --text-model "他慢慢的走了。"
 #
-# Key 读取顺序：--key 参数 → $JIAODUI_API_KEY 环境变量 → 脚本目录向上查找 .env。
+# Key 读取顺序：--key 参数 → $JIAODUI_API_KEY 环境变量 → ~/.config/jiaodui/.env → 脚本目录向上查找 .env。
 # 没有 Key 请先免费注册：https://jd.glowjames.top/register
 
 set -u
 
 PROG="jiaodui.sh"
+VERSION="1.1.0"
 DEFAULT_URL="https://jd.glowjames.top/v1/chat/completions"
 DEFAULT_MODEL="jiaodui"
 
@@ -43,7 +44,7 @@ usage() {
   --url URL         覆盖 API 端点
   -h, --help        显示本帮助
 
-Key 读取顺序：--key → $JIAODUI_API_KEY → 脚本目录向上查找 .env。
+Key 读取顺序：--key → $JIAODUI_API_KEY → ~/.config/jiaodui/.env → 脚本目录向上查找 .env。
 免费注册拿 Key：https://jd.glowjames.top/register
 EOF
 }
@@ -75,16 +76,21 @@ elif [ -z "$TEXT" ] && [ ! -t 0 ]; then
 fi
 [ -n "$TEXT" ] || { echo "$PROG: 没有输入文本" >&2; usage >&2; exit 2; }
 
-# ---- key：参数 > 环境变量 > 向上查找 .env ----
+# ---- key：参数 > 环境变量 > ~/.config/jiaodui/.env > 向上查找 .env ----
+# 读出 .env 里最后一条 JIAODUI_API_KEY；文件不存在或没有则输出为空。
+read_env_key() {
+  [ -f "$1" ] || return 0
+  grep -E '^JIAODUI_API_KEY=' "$1" 2>/dev/null | tail -n 1 | cut -d= -f2- \
+    | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"
+}
+
 if [ -z "$KEY" ]; then KEY="${JIAODUI_API_KEY:-}"; fi
+if [ -z "$KEY" ] && [ -n "${HOME:-}" ]; then KEY="$(read_env_key "$HOME/.config/jiaodui/.env")"; fi
 if [ -z "$KEY" ]; then
   d="$(cd "$(dirname "$0")" && pwd)"
   while :; do
-    if [ -f "$d/.env" ]; then
-      v="$(grep -E '^JIAODUI_API_KEY=' "$d/.env" 2>/dev/null | tail -n 1 | cut -d= -f2-)"
-      v="$(printf '%s' "$v" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
-      if [ -n "$v" ]; then KEY="$v"; break; fi
-    fi
+    KEY="$(read_env_key "$d/.env")"
+    [ -n "$KEY" ] && break
     [ "$d" = "/" ] && break
     d="$(dirname "$d")"
   done
@@ -108,7 +114,7 @@ PAYLOAD="$(printf '%s' "$TEXT" | JIAODUI_MODEL="$MODEL" python3 -c \
 HTTP_OUT="$(curl -sS --max-time 60 -X POST "$URL" \
   -H 'Content-Type: application/json' \
   -H "Authorization: Bearer $KEY" \
-  -H 'User-Agent: jiaodui.sh/1.0' \
+  -H "User-Agent: jiaodui.sh/$VERSION" \
   -d "$PAYLOAD" -w '\n%{http_code}')" || { echo "$PROG: 请求失败（网络错误）" >&2; exit 1; }
 CODE="$(printf '%s' "$HTTP_OUT" | awk 'END{print}')"
 BODY="$(printf '%s' "$HTTP_OUT" | sed '$d')"
@@ -121,8 +127,8 @@ case "$CODE" in
 esac
 
 # ---- 渲染 ----
-printf '%s' "$BODY" | JIAODUI_JSON="$JSON_OUT" JIAODUI_MODEL="$MODEL" python3 -c '
-import json, os, sys
+printf '%s' "$BODY" | JIAODUI_JSON="$JSON_OUT" JIAODUI_MODEL="$MODEL" JIAODUI_VERSION="$VERSION" python3 -c '
+import json, os, re, sys
 
 def fail(reason):
     print("jiaodui.sh: 响应格式异常（%s），校对未完成，不代表文本没有差错。" % reason, file=sys.stderr)
@@ -140,9 +146,24 @@ except (KeyError, IndexError, TypeError):
 if not isinstance(content, str) or not content.strip():
     fail("校对结果为空")
 
+# 新版本提示：只认 x.y.z，文案固定写在本脚本里，只写 stderr；任何异常都不影响校对结果。
+def notify_update():
+    try:
+        latest = resp["client_update"]["latest"]
+        current = os.environ["JIAODUI_VERSION"]
+        if not re.fullmatch(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}", latest):
+            return
+        if [int(x) for x in latest.split(".")] <= [int(x) for x in current.split(".")]:
+            return
+        sys.stdout.flush()
+        sys.stderr.write("jiaodui.sh: 有新版本 %s（当前 %s）。更新方法见 https://jd.glowjames.top/install.md ；单独下载脚本的用户可重新下载。\n" % (latest, current))
+    except Exception:
+        pass
+
 # jiaodui-text 返回可读报告，原样输出；其他模型必须是结构化 JSON。
 if os.environ.get("JIAODUI_MODEL") == "jiaodui-text":
     print(content)
+    notify_update()
     sys.exit(0)
 
 try:
@@ -158,10 +179,12 @@ if not all(isinstance(it, dict) and isinstance(it.get("wrong"), str) and isinsta
 
 if os.environ.get("JIAODUI_JSON") == "1":
     print(json.dumps(r, ensure_ascii=False, indent=2))
+    notify_update()
     sys.exit(0)
 
 if not items:
     print("本次校对未发现差错。")
+    notify_update()
     sys.exit(0)
 
 print("发现 %d 条：" % total)
@@ -169,4 +192,5 @@ for it in items:
     print("  %s → %s" % (it["wrong"], it["suggestion"]))
 if r.get("truncated") is True:
     print("命中条数过多，仅列出前 %d 条；请检查文本是否异常，或分段后再校对。" % total)
+notify_update()
 '

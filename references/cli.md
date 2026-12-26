@@ -36,7 +36,8 @@ jiaodui.sh --url <url>              # 覆盖 API 端点
 jiaodui.ps1 -File draft.md          # 校对文件
 jiaodui.ps1 -File draft.md -Json    # 原始 JSON 输出
 jiaodui.ps1 -TextModel "文本"        # 用 jiaodui-text 返回可读报告
-"文本" | jiaodui.ps1                # stdin 管道
+"文本" | jiaodui.ps1                # PowerShell 对象管道
+Get-Content draft.md -Encoding UTF8 | jiaodui.ps1   # 多行按换行拼回
 jiaodui.ps1 -Key <key>              # 显式指定 Key
 jiaodui.ps1 -Url <url>              # 覆盖 API 端点
 ```
@@ -50,10 +51,16 @@ jiaodui.ps1 -Url <url>              # 覆盖 API 端点
 
 无差错时输出 `本次校对未发现差错。`。
 
-Key 读取顺序：`--key`（sh）/ `-Key`（ps1）参数 → `$JIAODUI_API_KEY` 环境变量 → 脚本目录向上查找 `.env`。
+Windows 输入编码：`-File` 按 UTF-8 读取；重定向 stdin（`< draft.md`、`echo … | jiaodui.cmd`）按 BOM / UTF-8 识别，不是合法 UTF-8 时按控制台代码页读取。Windows PowerShell 5.1 把中文管道给 `jiaodui.cmd` 或 `powershell.exe` 这类外部程序前会先按 `$OutputEncoding`（默认 ASCII）编码，中文会变成问号；请直接管道给 `jiaodui.ps1` 或用 `-File`。需要按 offset 回写文件时用 `-File`（对象管道会把换行统一成 LF）。
+
+Key 读取顺序：`--key`（sh）/ `-Key`（ps1）参数 → `$JIAODUI_API_KEY` 环境变量 → `~/.config/jiaodui/.env`（Windows 为 `%USERPROFILE%\.config\jiaodui\.env`）→ 脚本目录向上查找 `.env`（兼容旧用法）。
 没有 Key 请先免费注册：https://jd.glowjames.top/register（注册即得一个免费 Key）。
 
 
+
+## 新版本提示
+
+脚本版本落后时，校对结果照常写到 stdout，之后向 stderr 写一行提示（当前版本、新版本、更新说明地址）。提示不代表校对失败，脚本不会自行下载或更新。更新步骤见 https://jd.glowjames.top/install.md ；单独下载脚本的用户可重新下载。
 
 ## 调试
 

@@ -9,7 +9,7 @@ import urllib.request
 def find_skill_root() -> str:
     # skill 根 = 向上找到的第一个含 SKILL.md 的目录。
     # jiaodui-go 内是 .agents/skills/beautare-jiaodui/，独立 jiaodui-skill 仓是仓库根。
-    # .env 写到 skill 根（subtree 同步两边通用）。
+    # 只用于兼容读取旧版写在 skill 根目录的 .env。
     d = os.path.dirname(os.path.abspath(__file__))
     while True:
         if os.path.isfile(os.path.join(d, "SKILL.md")):
@@ -20,24 +20,28 @@ def find_skill_root() -> str:
         d = parent
 
 
+def read_env_key(env_path: str) -> Optional[str]:
+    try:
+        with open(env_path, "r", encoding="utf-8-sig", errors="ignore") as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("JIAODUI_API_KEY="):
+                    val = line.split("=", 1)[1].strip().strip('"').strip("'")
+                    if val:
+                        return val
+    except OSError:
+        pass
+    return None
+
+
 def load_api_key(passed_key: Optional[str]) -> Optional[str]:
-    if passed_key:
-        return passed_key
-    # skill 根目录的 .env 优先
-    env_path = os.path.join(find_skill_root(), ".env")
-    if os.path.exists(env_path):
-        try:
-            with open(env_path, "r", encoding="utf-8", errors="ignore") as f:
-                for line in f:
-                    line = line.strip()
-                    if line.startswith("JIAODUI_API_KEY="):
-                        val = line.split("=", 1)[1].strip().strip('"').strip("'")
-                        if val:
-                            return val
-        except Exception:
-            pass
-    # Fallback to system/process environment variable
-    return os.environ.get("JIAODUI_API_KEY")
+    # --key → 环境变量 → ~/.config/jiaodui/.env → 旧版写在 skill 根目录的 .env
+    return (
+        passed_key
+        or os.environ.get("JIAODUI_API_KEY")
+        or read_env_key(os.path.join(os.path.expanduser("~"), ".config", "jiaodui", ".env"))
+        or read_env_key(os.path.join(find_skill_root(), ".env"))
+    )
 
 def main():
     parser = argparse.ArgumentParser(description="Test jiaodui-go OpenAI-compatible Completions API")
@@ -51,7 +55,7 @@ def main():
     
     api_key = load_api_key(args.key)
     if not api_key:
-        print("Error: API Key is required. Set JIAODUI_API_KEY env var, create .env file, or pass via --key", file=sys.stderr)
+        print("Error: API Key is required. Set JIAODUI_API_KEY env var, run scripts/setup_env.py, or pass via --key", file=sys.stderr)
         sys.exit(1)
         
     headers = {

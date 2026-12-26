@@ -1,0 +1,6 @@
+# cmd.exe needs CRLF. Store CRLF in the repository and never convert, so clone,
+# zip download and raw download all deliver the same bytes.
+*.cmd -text whitespace=cr-at-eol
+
+# bash rejects CRLF: keep shell scripts LF on every checkout (autocrlf included).
+scripts/*.sh text eol=lf

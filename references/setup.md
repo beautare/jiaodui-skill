@@ -4,9 +4,10 @@
 
 Skill 免费开源，校对由在线 jiaodui API 执行。缺少 Key 时，指引用户前往 https://jd.glowjames.top/register 注册，并在本地填写；不要要求把 Key 粘贴进聊天。
 
-- 优先使用已有环境变量或 `.env`，仅检查是否存在，不打印内容。
-- CLI 的读取顺序见 [CLI 参考](cli.md)。本地 MCP 只读取环境变量，不读 `.env`。
-- 用户在本地终端运行 `python3 scripts/setup_env.py`，通过隐藏输入写入 Skill 根目录 `.env`；Windows 使用本机 Python 启动命令。
+- 优先使用已有环境变量、`~/.config/jiaodui/.env` 或旧版写在 Skill 根目录的 `.env`，仅检查是否存在，不打印内容。
+- CLI 的读取顺序见 [CLI 参考](cli.md)。本地 MCP 只读取环境变量，不读任何 `.env` 文件。
+- 用户在本地终端运行 `python3 scripts/setup_env.py`，通过隐藏输入写入 `~/.config/jiaodui/.env`（Windows 为用户主目录下同样的相对路径，权限尽量收紧为仅本人可读写）；Windows 使用本机 Python 启动命令。
+- 旧版写在 Skill 根目录的 `.env` 仍可读取，但重装 Skill 会删掉它。更新前按 https://jd.glowjames.top/install.md 迁移；换 Key 时改 `~/.config/jiaodui/.env`，它优先于 Skill 目录里的旧值。
 - 脚本不修改 shell profile；`.env` 不会自动成为 MCP 进程的环境变量。
 - 不将 Key 写入源码、提交到 Git、展示在聊天或日志。不使用 `curl -v`、`set -x` 等会回显请求头或凭据的调试方式。
 - 凭据失效时前往 https://jd.glowjames.top/portal 管理，不反复使用失效 Key。
@@ -54,7 +55,7 @@ Skill 免费开源，校对由在线 jiaodui API 执行。缺少 Key 时，指�
 
 可以先运行 `npx -y jiaodui-mcp --version` 检查能否安装启动；这只验证程序，不代表 API Key 或校对连接已验证。首次运行需要联网从 npm 下载。
 
-本地 MCP 仍调用远端 API，稿件会发送至在线服务；不提供离线校对。Key 只读环境变量，不自动读取 Skill 根目录 `.env`。不要把 Key 写入 `args`。
+本地 MCP 仍调用远端 API，稿件会发送至在线服务；不提供离线校对。Key 只读环境变量，不读取任何 `.env` 文件。不要把 Key 写入 `args`。
 
 ### C. 从源码编译（可选）
 
@@ -75,6 +76,6 @@ go build -o jiaodui-mcp .
 - **output**: 人类可读的校对结果，如 `发现 1 条：\n  慢慢的走 → 慢慢地走`
 - 无差错时返回 `本次校对未发现差错。`
 
-本地版 Key 只读 `$JIAODUI_API_KEY` 环境变量（不读 `.env`）；`$JIAODUI_API_URL` 可覆盖 API 端点。
+本地版 Key 只读 `$JIAODUI_API_KEY` 环境变量（不读任何 `.env` 文件）；`$JIAODUI_API_URL` 可覆盖 API 端点。
 
 
