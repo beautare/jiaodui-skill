@@ -4,12 +4,30 @@ description: >
   调用 jiaodui API 校对中文错别字、同音/形近字、的地得和标点。用于用户要求中文校对、
   找错别字、检查标点，或写作、审稿、发布流程中需要中文检查时。不用于翻译、润色、
   事实核查或代码检查。
+metadata:
+  openclaw:
+    homepage: https://jd.glowjames.top
+    requires:
+      anyBins:
+        - curl
+        - powershell
+        - pwsh
+    primaryEnv: JIAODUI_API_KEY
+    envVars:
+      - name: JIAODUI_API_KEY
+        required: false
+        description: 校对 API Key，免费注册获取。CLI 也可从 Skill 根目录 .env 读取；使用已配置好的远端 MCP 时无需设置。
+      - name: JIAODUI_API_URL
+        required: false
+        description: 仅本地 MCP 使用，覆盖默认 API 端点。
 ---
 
 # 校对助手
 
 在现有写作流程里检查中文，返回疑似错误与修改建议，由用户决定是否采纳。
 Skill 免费开源（MIT）：https://github.com/beautare/jiaodui-skill 。校对由在线 API 执行；额度与限制见 [API 参考](references/api.md)。
+
+运行需要联网和 jiaodui API Key（免费注册）；macOS / Linux 的 CLI 依赖 `curl` 与 `python3`，Windows 使用 PowerShell。
 
 ## 适用范围与输入
 
@@ -50,6 +68,7 @@ Skill 免费开源（MIT）：https://github.com/beautare/jiaodui-skill 。校�
 | 400 `context_length_exceeded` | 单次输入超上限 | 按段落/句子切分（切点选句末标点，避免切断词），逐块校对后合并 |
 | 400 `body_too_large` | 请求体超上限 | 同样分批发送 |
 | 400 `parameter_missing` | `messages` 里没有 `role=user` | 修正请求体 |
+| 提示“响应格式异常” | 返回内容缺失或不完整 | 报告“校对未完成”，不得报无差错；最多重试一次 |
 | 504 `timeout` | 服务端处理超时 | 缩短本次输入或稍后重试 |
 | 网络错误 / 连接失败 | 服务不可达 | 稍后重试并如实告知用户"校对未完成"；不要把连接失败当成无差错 |
 

@@ -1,4 +1,4 @@
-<#
+﻿<#
 // jiaodui.ps1 — 校对助手 CLI（Windows PowerShell 5.1+）
 // 调用 OpenAI 兼容接口 https://jd.glowjames.top/v1/chat/completions
 //
@@ -104,34 +104,43 @@ catch {
   exit 1
 }
 
-$content = $resp.choices[0].message.content
-if ($null -eq $content) {
-  $resp | ConvertTo-Json -Depth 10
-  exit 0
+function Stop-InvalidResponse([string]$Reason) {
+  [Console]::Error.WriteLine("jiaodui.ps1: 响应格式异常（${Reason}），校对未完成，不代表文本没有差错。")
+  exit 1
 }
 
-if ($Json) {
-  try { $content | ConvertFrom-Json | ConvertTo-Json -Depth 10 } catch { $content }
-  exit 0
-}
+$content = $null
+try { $content = $resp.choices[0].message.content } catch { }
+if (($content -isnot [string]) -or (-not $content.Trim())) { Stop-InvalidResponse "缺少校对结果" }
 
-# 默认：可读报告。content 为结构化 JSON 时渲染，否则（jiaodui-text）原样输出。
-try {
-  $r = $content | ConvertFrom-Json
-}
-catch {
+# jiaodui-text 返回可读报告，原样输出；其他模型必须是结构化 JSON。
+if ($Model -eq "jiaodui-text") {
   $content
   exit 0
 }
 
-$items = @($r.items)
-if ($items.Count -eq 0) { "本次校对未发现差错。"; exit 0 }
+$r = $null
+try { $r = $content | ConvertFrom-Json } catch { Stop-InvalidResponse "校对结果不是有效 JSON" }
+$valid = ($r -is [System.Management.Automation.PSCustomObject]) -and
+  ($r.items -is [array]) -and
+  (($r.total -is [int]) -or ($r.total -is [long])) -and
+  ($r.total -eq $r.items.Count)
+if (-not $valid) { Stop-InvalidResponse "total 或 items 缺失或不一致" }
+foreach ($it in $r.items) {
+  if (($it.wrong -isnot [string]) -or ($it.suggestion -isnot [string])) { Stop-InvalidResponse "建议条目不完整" }
+}
 
-$total = $r.total
-if ($null -eq $total) { $total = $items.Count }
-"发现 $total 条："
-foreach ($it in $items) {
-  $w = $it.wrong; if (-not $w) { $w = $it.c2 }
-  $s = $it.suggestion; if (-not $s) { $s = $it.c3 }
-  "  $w → $s"
+if ($Json) {
+  $r | ConvertTo-Json -Depth 10
+  exit 0
+}
+
+if ($r.items.Count -eq 0) { "本次校对未发现差错。"; exit 0 }
+
+"发现 $($r.total) 条："
+foreach ($it in $r.items) {
+  "  $($it.wrong) → $($it.suggestion)"
+}
+if ($r.truncated -eq $true) {
+  "命中条数过多，仅列出前 $($r.total) 条；请检查文本是否异常，或分段后再校对。"
 }

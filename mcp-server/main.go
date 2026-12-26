@@ -21,6 +21,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -62,11 +63,12 @@ type chatResponse struct {
 
 // modernResult 是 jiaodui 模型的 content 结构化 JSON。
 type modernResult struct {
-	Total int `json:"total"`
+	Total *int `json:"total"`
 	Items []struct {
-		Wrong      string `json:"wrong"`
-		Suggestion string `json:"suggestion"`
+		Wrong      *string `json:"wrong"`
+		Suggestion *string `json:"suggestion"`
 	} `json:"items"`
+	Truncated bool `json:"truncated"`
 }
 
 // toolError 构造一个 isError=true 的工具结果。
@@ -131,33 +133,48 @@ func proofread(ctx context.Context, req *mcp.CallToolRequest, args ProofreadArgs
 		return toolError("解析响应失败：" + string(respBytes)), nil, nil
 	}
 
-	out := formatRemoteResult(cr.Choices[0].Message.Content)
+	out, err := formatRemoteResult(cr.Choices[0].Message.Content)
+	if err != nil {
+		return toolError("响应格式异常（" + err.Error() + "），校对未完成，不代表文本没有差错。"), nil, nil
+	}
 	return &mcp.CallToolResult{
 		Content: []mcp.Content{&mcp.TextContent{Text: out}},
 	}, nil, nil
 }
 
-// formatRemoteResult 把 completions 的 content（结构化 JSON 字符串或可读报告）转可读文本。
-func formatRemoteResult(content string) string {
+// formatRemoteResult 把 jiaodui 模型的结构化 JSON 转可读文本。
+// 响应缺字段或前后不一致时返回错误，不能当成“未发现差错”。
+func formatRemoteResult(content string) (string, error) {
 	var r modernResult
 	if err := json.Unmarshal([]byte(content), &r); err != nil {
-		return content // jiaodui-text 可读报告：原样返回
+		return "", errors.New("校对结果不是有效 JSON")
 	}
-	if r.Total == 0 || len(r.Items) == 0 {
-		return "本次校对未发现差错。"
+	if r.Total == nil || r.Items == nil || *r.Total != len(r.Items) {
+		return "", errors.New("total 或 items 缺失或不一致")
+	}
+	for _, it := range r.Items {
+		if it.Wrong == nil || it.Suggestion == nil {
+			return "", errors.New("建议条目不完整")
+		}
+	}
+	if len(r.Items) == 0 {
+		return "本次校对未发现差错。", nil
 	}
 	var b strings.Builder
 	b.WriteString("发现 ")
-	b.WriteString(itoa(r.Total))
+	b.WriteString(itoa(*r.Total))
 	b.WriteString(" 条：\n")
 	for _, it := range r.Items {
 		b.WriteString("  ")
-		b.WriteString(it.Wrong)
+		b.WriteString(*it.Wrong)
 		b.WriteString(" → ")
-		b.WriteString(it.Suggestion)
+		b.WriteString(*it.Suggestion)
 		b.WriteString("\n")
 	}
-	return b.String()
+	if r.Truncated {
+		b.WriteString("命中条数过多，仅列出前 " + itoa(*r.Total) + " 条；请检查文本是否异常，或分段后再校对。\n")
+	}
+	return b.String(), nil
 }
 
 func itoa(n int) string {
@@ -183,7 +200,7 @@ func itoa(n int) string {
 }
 
 func main() {
-	local := mcp.NewServer(&mcp.Implementation{Name: "jiaodui-mcp", Version: "1.0.0"}, nil)
+	local := mcp.NewServer(&mcp.Implementation{Name: "jiaodui-mcp", Version: "1.0.1"}, nil)
 	mcp.AddTool(local, &mcp.Tool{
 		Name:        "proofread",
 		Description: "中文校对：输入中文文本，返回校对结果（原文→建议）。",

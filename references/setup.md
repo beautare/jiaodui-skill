@@ -66,7 +66,7 @@ go build -o jiaodui-mcp .
 # Windows: go build -o jiaodui-mcp.exe .
 ```
 
-将上面的 `command` 换为实际可执行文件的绝对路径，移除 `args`，保留 `env`。npm 包源码与发布流程位于 https://github.com/beautare/jiaodui-go/tree/master/npm/jiaodui-mcp 。
+将上面的 `command` 换为实际可执行文件的绝对路径，移除 `args`，保留 `env`。npm 包见 https://www.npmjs.com/package/jiaodui-mcp 。
 
 ### 工具
 

@@ -121,43 +121,52 @@ case "$CODE" in
 esac
 
 # ---- 渲染 ----
-printf '%s' "$BODY" | JIAODUI_JSON="$JSON_OUT" python3 -c '
+printf '%s' "$BODY" | JIAODUI_JSON="$JSON_OUT" JIAODUI_MODEL="$MODEL" python3 -c '
 import json, os, sys
+
+def fail(reason):
+    print("jiaodui.sh: 响应格式异常（%s），校对未完成，不代表文本没有差错。" % reason, file=sys.stderr)
+    sys.exit(1)
 
 try:
     resp = json.load(sys.stdin)
-except Exception as e:
-    print("解析响应失败：%s" % e, file=sys.stderr)
-    sys.exit(1)
+except Exception:
+    fail("不是有效 JSON")
 
 try:
     content = resp["choices"][0]["message"]["content"]
 except (KeyError, IndexError, TypeError):
-    print(json.dumps(resp, ensure_ascii=False, indent=2))
-    sys.exit(1)
+    fail("缺少校对结果")
+if not isinstance(content, str) or not content.strip():
+    fail("校对结果为空")
 
-if os.environ.get("JIAODUI_JSON") == "1":
-    try:
-        print(json.dumps(json.loads(content), ensure_ascii=False, indent=2))
-    except Exception:
-        print(content)
+# jiaodui-text 返回可读报告，原样输出；其他模型必须是结构化 JSON。
+if os.environ.get("JIAODUI_MODEL") == "jiaodui-text":
+    print(content)
     sys.exit(0)
 
 try:
     r = json.loads(content)
 except Exception:
-    print(content)  # jiaodui-text 可读报告：原样输出
+    fail("校对结果不是有效 JSON")
+items = r.get("items") if isinstance(r, dict) else None
+total = r.get("total") if isinstance(r, dict) else None
+if not isinstance(items, list) or type(total) is not int or total != len(items):
+    fail("total 或 items 缺失或不一致")
+if not all(isinstance(it, dict) and isinstance(it.get("wrong"), str) and isinstance(it.get("suggestion"), str) for it in items):
+    fail("建议条目不完整")
+
+if os.environ.get("JIAODUI_JSON") == "1":
+    print(json.dumps(r, ensure_ascii=False, indent=2))
     sys.exit(0)
 
-items = r.get("items", []) if isinstance(r, dict) else []
-total = r.get("total", len(items)) if isinstance(r, dict) else 0
 if not items:
     print("本次校对未发现差错。")
     sys.exit(0)
 
 print("发现 %d 条：" % total)
 for it in items:
-    w = it.get("wrong") or it.get("c2") or ""
-    s = it.get("suggestion") or it.get("c3") or ""
-    print("  %s → %s" % (w, s))
+    print("  %s → %s" % (it["wrong"], it["suggestion"]))
+if r.get("truncated") is True:
+    print("命中条数过多，仅列出前 %d 条；请检查文本是否异常，或分段后再校对。" % total)
 '
