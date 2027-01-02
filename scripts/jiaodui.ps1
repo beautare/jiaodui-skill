@@ -158,6 +158,7 @@ catch {
   $code = 0
   try { $code = [int]$_.Exception.Response.StatusCode.value__ } catch { }
   if ($code -eq 401) { Stop-WithError "Key 无效或已过期（HTTP 401）。请去个人中心重新生成：https://jd.glowjames.top/portal" 1 }
+  if ($code -eq 403) { Stop-WithError "该账号需先完成邮箱验证后才能使用 Key（HTTP 403）。请登录个人中心查收验证邮件或重发验证：https://jd.glowjames.top/portal" 1 }
   if ($code -eq 429) { Stop-WithError "触发限流（每 Key 每 2 秒 1 次），请按 Retry-After 退避后重试（HTTP 429）。" 1 }
   Stop-WithError ("请求失败（HTTP {0}）：{1}" -f $code, $_.Exception.Message) 1
 }

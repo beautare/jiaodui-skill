@@ -122,6 +122,7 @@ BODY="$(printf '%s' "$HTTP_OUT" | sed '$d')"
 case "$CODE" in
   200) ;;
   401) echo "$PROG: Key 无效或已过期（HTTP 401）。请去个人中心重新生成：https://jd.glowjames.top/portal" >&2; exit 1 ;;
+  403) echo "$PROG: 该账号需先完成邮箱验证后才能使用 Key（HTTP 403）。请登录个人中心查收验证邮件或重发验证：https://jd.glowjames.top/portal" >&2; exit 1 ;;
   429) echo "$PROG: 触发限流（每 Key 每 2 秒 1 次），请按 Retry-After 退避后重试（HTTP 429）。" >&2; exit 1 ;;
   *) echo "$PROG: 请求失败（HTTP $CODE）：" >&2; printf '%s\n' "$BODY" | head -c 2000 >&2; echo >&2; exit 1 ;;
 esac
